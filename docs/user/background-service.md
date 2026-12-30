@@ -37,6 +37,7 @@ T3CODE_PORT=3773
 T3CODE_HOST=127.0.0.1
 ```
 
+- `T3CODE_STATUS_URL` names an address that tells your devices when this host is gone for good. See [Forget temporary hosts automatically](./remote-access.md#forget-temporary-hosts-automatically).
 - `PATH`, `T3CODE_HOME`, `T3_BOOT_SERVICE_UNIT`, and `T3_SERVICE_LAUNCHER_CONTEXT` cannot be overridden here.
 - Run `t3 service restart` after editing (and `chmod 600 ~/.t3/service.env` if it holds secrets).
 

@@ -73,6 +73,12 @@ const lanFlag = Flag.Boolean("lan").pipe(
   ),
   Flag.optional,
 );
+const statusUrlFlag = Flag.String("status-url").pipe(
+  Flag.withDescription(
+    "URL that tells clients when this environment is retired, so they can forget it (equivalent to T3CODE_STATUS_URL).",
+  ),
+  Flag.optional,
+);
 
 export const sharedServerCommandFlags = {
   mode: modeFlag,
@@ -93,4 +99,5 @@ export const sharedServerCommandFlags = {
   tailscaleServeEnabled: tailscaleServeFlag,
   tailscaleServePort: tailscaleServePortFlag,
   lan: lanFlag,
+  statusUrl: statusUrlFlag,
 } as const;

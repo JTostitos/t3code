@@ -51,6 +51,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.FragmentActivity
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -984,26 +985,69 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
     onAction: Callback<() -> Unit>,
     onDismiss: Callback<() -> Unit>,
   ) {
-    mainHandler.post {
-      val activity = runCatching { AndroidHost.activity }.getOrNull() ?: return@post
-      val root = activity.findViewById<View>(android.R.id.content) ?: return@post
-      activeSnackbar?.dismiss()
-      val snackbar = Snackbar.make(root, message, Snackbar.LENGTH_LONG)
-      if (actionTitle.isNotEmpty()) {
-        snackbar.setAction(actionTitle) { onAction.callAndForget() }
+    mainHandler.post { presentToast(message, actionTitle, onAction, onDismiss) }
+  }
+
+  private fun presentToast(
+    message: String,
+    actionTitle: String,
+    onAction: Callback<() -> Unit>,
+    onDismiss: Callback<() -> Unit>,
+  ) {
+    val activity = runCatching { AndroidHost.activity }.getOrNull()?.takeIf { !it.isDestroyed }
+    // A sheet or modal is its own window above the activity's, which would hide the toast.
+    val modalRoot = activity?.supportFragmentManager?.fragments
+      ?.filterIsInstance<DialogFragment>()
+      ?.lastOrNull { it.dialog?.isShowing == true }
+      ?.dialog?.findViewById<View>(android.R.id.content)
+    val root = modalRoot ?: activity?.findViewById<View>(android.R.id.content)
+    activeSnackbar?.dismiss()
+    if (activity == null || root == null) {
+      activeSnackbar = null
+      onDismiss.callAndForget()
+      return
+    }
+    // The activity's context, because a full-screen modal's theme lacks the snackbar's attributes.
+    val snackbar = Snackbar.make(activity, root, message, Snackbar.LENGTH_LONG)
+    if (actionTitle.isNotEmpty()) {
+      snackbar.setAction(actionTitle) {
+        if (activeSnackbar === snackbar) activeSnackbar = null
+        onAction.callAndForget()
       }
-      snackbar.addCallback(
-        object : Snackbar.Callback() {
-          override fun onDismissed(transientBottomBar: Snackbar?, event: Int) {
-            if (activeSnackbar === transientBottomBar) activeSnackbar = null
+    }
+    // Closing the modal takes the toast with it, so what is now on top shows it again.
+    var lostWindow = false
+    val modalClosed = object : View.OnAttachStateChangeListener {
+      override fun onViewAttachedToWindow(view: View) = Unit
+
+      override fun onViewDetachedFromWindow(view: View) {
+        view.removeOnAttachStateChangeListener(this)
+        if (activeSnackbar !== snackbar) return
+        lostWindow = true
+        mainHandler.post {
+          // A newer toast or hideToast may have come first.
+          if (activeSnackbar === snackbar) {
+            presentToast(message, actionTitle, onAction, onDismiss)
+          } else {
             onDismiss.callAndForget()
           }
-        },
-      )
-      activeSnackbar = snackbar
-      sitOnBottomChrome(snackbar, root)
-      snackbar.show()
+        }
+      }
     }
+    modalRoot?.addOnAttachStateChangeListener(modalClosed)
+    snackbar.addCallback(
+      object : Snackbar.Callback() {
+        override fun onDismissed(transientBottomBar: Snackbar?, event: Int) {
+          modalRoot?.removeOnAttachStateChangeListener(modalClosed)
+          if (lostWindow) return
+          if (activeSnackbar === transientBottomBar) activeSnackbar = null
+          onDismiss.callAndForget()
+        }
+      },
+    )
+    activeSnackbar = snackbar
+    sitOnBottomChrome(snackbar, root)
+    snackbar.show()
   }
 
   // Gmail's snackbar: it sits on the tab bar instead of covering it (staying in the sidebar column
@@ -1023,7 +1067,8 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
       dragX = it
       place()
     }
-    val bar = AndroidNavigationChrome.bottomBar?.get()?.takeIf { it.isShown } ?: return
+    val bar = AndroidNavigationChrome.bottomBar?.get()
+      ?.takeIf { it.isShown && it.rootView === root.rootView } ?: return
     snackbar.anchorView = bar
     snackbar.animationMode = Snackbar.ANIMATION_MODE_SLIDE
     val inColumn = bar.width < root.width

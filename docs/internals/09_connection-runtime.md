@@ -16,6 +16,17 @@
   can connect. Keep explicit opens and blocked connections visible.
   Missing means always on for waits. Automatic downloads require explicit true.
 
+## Forgetting retired environments
+
+- A server can name a status URL that outlives it. The
+  [watcher](../../packages/client-runtime/src/connection/retirement.ts) asks it only while the client
+  setting is on and the environment is unreachable. Only a matching `retired: true` removes the
+  environment. Every failure to get an answer keeps it.
+- Run the watcher beside the supervisors. Removal closes the environment's supervisor scope, so a
+  supervisor that removed its own environment would interrupt the removal halfway.
+- Save the URL only from a signed-in session's configuration. Anything answering at a reused address
+  can serve the public descriptor and could name a URL that deletes the user's drafts.
+
 ## Replay and retention
 
 Shell snapshots omit threads. Archive also emits `thread.removed`. Verify deletion before

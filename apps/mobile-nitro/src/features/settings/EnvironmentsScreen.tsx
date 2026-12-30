@@ -34,6 +34,7 @@ import {
   relayEnvironmentDiscovery,
 } from "../../state/cloud.ts";
 import { environmentCatalog, environmentPresentations } from "../../state/environments.ts";
+import { preferencesAtom, savePreferences } from "../../state/preferences.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { Button } from "../../ui/Button.tsx";
 import { ContextMenu } from "../../ui/ContextMenu.tsx";
@@ -46,6 +47,7 @@ import { showAlert } from "../../ui/uikit.ts";
 import { SettingsPage } from "./controls.tsx";
 import { runEnvironmentAction, useEnvironmentAccess } from "./environmentActions.ts";
 import { toneColor } from "./EnvironmentHeader.tsx";
+import { SwitchRow } from "./EnvironmentScreen.tsx";
 import { phaseColor } from "./environmentStatus.ts";
 import { refreshServerUpdates, UpdateAllServersSection } from "./UpdateAllServersSection.tsx";
 
@@ -56,6 +58,7 @@ export function EnvironmentsScreen() {
   const presentations = [...useAtomValue(environmentPresentations.presentationsAtom).values()];
   const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
   const permissions = useAtomValue(environmentCatalog.pullRequestRoutingPermissionsValueAtom);
+  const forgetRetired = useAtomValue(preferencesAtom, (p) => p.forgetRetiredEnvironments);
   const signedIn = useAtomValue(cloudAccountAtom) !== null;
   const available = useAtomValue(availableRelayEnvironmentsAtom);
   const discovery = useAtomValue(relayEnvironmentDiscovery.stateValueAtom);
@@ -121,20 +124,36 @@ export function EnvironmentsScreen() {
           </GroupedSection>
         )}
         {signedIn ? <AccountSection key="account" /> : null}
-        {catalog.entries.size < 2 ? null : (
-          <GroupedSection
-            key="all"
-            title={m(msg({ context: "section of settings for every machine" })`All environments`)}
-          >
+        <GroupedSection
+          key="all"
+          separated
+          title={m(msg({ context: "section of settings for every machine" })`All environments`)}
+          footer={m(
+            msg(
+              "When an environment you can't reach reports that it is retired, remove it from this device. This also deletes its pairing, cached threads, drafts and unsent messages here.",
+            ),
+          )}
+        >
+          {catalog.entries.size < 2 ? null : (
             <GroupedRow
+              key="pull-requests"
               icon="arrow.triangle.pull"
               title={m(msg("Pull request routing"))}
               detail={pullRequestRoutingSummary(catalog.entries.values(), permissions, m)}
               chevron
               onPress={() => navigation.push("PullRequestRouting", undefined)}
             />
-          </GroupedSection>
-        )}
+          )}
+          <SwitchRow
+            key="forget-retired"
+            icon="trash"
+            title={m(msg("Forget retired environments"))}
+            value={forgetRetired}
+            onChange={(forgetRetiredEnvironments) =>
+              void savePreferences({ forgetRetiredEnvironments })
+            }
+          />
+        </GroupedSection>
       </SettingsPage>
     </View>
   );

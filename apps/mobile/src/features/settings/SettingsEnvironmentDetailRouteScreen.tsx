@@ -17,6 +17,7 @@ import {
   ENVIRONMENT_ACTIONS,
   type EnvironmentNote,
   environmentPageActions,
+  environmentStatusUrlText,
 } from "@t3tools/client-runtime/environment-page";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import { firstSentence } from "@t3tools/client-runtime/provider-page-text";
@@ -35,9 +36,11 @@ import { ListActionRow } from "../../components/ui/ListActionRow";
 import { ListRow } from "../../components/ui/ListRow";
 import { ListRowLayout } from "../../components/ui/ListRowLayout";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
+import { environmentCatalog } from "../../connection/catalog";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { appAtomRegistry } from "../../state/atom-registry";
+import { forgetRetiredEnvironmentsAtom } from "../../state/preferences";
 import { peerLinkEnvironment } from "../../state/peerLinks";
 import { environmentPresentations } from "../../state/presentation";
 import { useEnvironmentQuery } from "../../state/query";
@@ -68,9 +71,11 @@ export function SettingsEnvironmentDetailRouteScreen({
   if (presentation === null) {
     return (
       <SettingsScreen title="">
-        <Text className="p-5 text-base text-foreground-muted">
-          <T>This environment is no longer saved on this device.</T>
-        </Text>
+        <ScreenScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1">
+          <Text className="p-5 text-base text-foreground-muted">
+            <T>This environment is no longer saved on this device.</T>
+          </Text>
+        </ScreenScrollView>
       </SettingsScreen>
     );
   }
@@ -92,6 +97,11 @@ function Environment({ presentation }: { readonly presentation: EnvironmentPrese
   const access = useEnvironmentAccess(environmentId, presentation);
   const { connected } = access;
   const { state, diagnosis } = useConnectionDiagnosis(environmentId, presentation);
+  const statusUrl = environmentStatusUrlText(
+    useAtomValue(environmentCatalog.statusHostAtom(environmentId)),
+    useAtomValue(forgetRetiredEnvironmentsAtom),
+    m,
+  );
   const mcpUrl = useEnvironmentMcpUrl(presentation, connected);
   const {
     view: update,
@@ -340,6 +350,9 @@ function Environment({ presentation }: { readonly presentation: EnvironmentPrese
             )}
           </SettingsSection>
         ) : null}
+        <SettingsSection footer={statusUrl.explanation}>
+          <ListRowLayout icon="globe" label={gt`Status URL`} detail={statusUrl.value} oneLine />
+        </SettingsSection>
       </ScreenScrollView>
       <EnvironmentIconPicker
         environmentId={environmentId}

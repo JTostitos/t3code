@@ -54,6 +54,42 @@ Choose **Settings → Environments → Add environment → SSH** and enter a hos
 - On Linux x64/arm64 or Apple silicon macOS, the host downloads its runtime using `curl` or `wget` and `tar`. Without internet, preinstall the exact `t3` version requested on the host's `PATH` or use a previously cached matching release. Check `ssh user@host 'sh -lc "t3 --version; command -v claude codex"'`.
 - Opening desktop on the host can replace the SSH server using the same T3 home and interrupt work. Revoke sessions under **Sharing & access**.
 
+## Forget temporary hosts automatically
+
+When you delete a cloud machine or sandbox, it stays in the environment list on each of your devices, because T3 Code can't tell a deleted host from one that is only offline. If a service of yours knows which hosts are gone, the host can name it, and your devices can ask.
+
+1. Start the host with the address to ask. For the background service, set [`T3CODE_STATUS_URL`](./background-service.md#configure-the-service-environment) instead.
+
+   ```sh
+   t3 serve --status-url https://sandboxes.example.com/status/sandbox-12
+   ```
+
+2. On each device, turn on **Forget retired environments** in **Settings → Environments**. It is off by default, and while it is off the device never contacts the address.
+3. Connect each device to the host once, so it learns the address. The environment's details show it under **Status URL**, or **None** for a host that was started without one.
+
+From then on, a device that can't reach the host asks the address after 15 seconds, 45 seconds, 1.5 minutes, 3 minutes and 5 minutes, then every 5 minutes, while T3 Code is open. When the answer says the host is retired, the device removes the environment as if you had removed it by hand, including its pairing, cached threads, drafts and unsent messages, and tells you so. For an SSH host it only closes the tunnel on your side and does not contact the host to stop its server. Any other answer, or none, leaves the environment in place. To bring back a removed environment, pair again.
+
+### What the address must answer
+
+Answer a plain `GET` with status 200 and JSON:
+
+```json
+{
+  "environmentId": "2f6c1a52-6f0f-4a53-9a43-0f4c5f6d7e8b",
+  "retired": true,
+  "reason": "Task finished"
+}
+```
+
+- `environmentId` must be the host's own ID, or the answer is ignored. Read it from `/.well-known/t3/environment` on the running host. Give every host its own: machines cloned from an image that already contains a T3 home share one ID.
+- `retired` is `false` while the host exists, even when it is stopped.
+- `reason` is optional and shown in the message, up to 200 characters.
+- Send `Access-Control-Allow-Origin: *`, or the web and desktop apps can't read the answer. `app.t3.codes` also needs an HTTPS address. An answer that arrives through a redirect is ignored.
+- Mark the host retired before you delete it, and keep giving that answer long afterward. A device that was closed at the time asks only when you next open T3 Code on it.
+- Don't put secrets in the address. Anyone who can reach the host can read it without signing in, and devices ask without credentials. Whoever runs the address can see each device's IP address and when it asks.
+
+This doesn't take a machine off your T3 Connect account. To do that, [deregister it](#manage-or-revoke-access).
+
 ## Browser on a remote environment
 
 On desktop use **Servers** or **Forwarded ports** in the command palette to forward a remote port to localhost. On mobile long-press a localhost link or choose **Open on this device**. Turning off **Settings → Sharing & access → Preview tunnel** on the host disables both. Streamed tabs still work.

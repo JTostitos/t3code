@@ -20,6 +20,8 @@ import {
   setConnectionEnabledInCatalog,
   setConnectionPinnedInCatalog,
   setLastConnectedRouteInCatalog,
+  setStatusUrlInCatalog,
+  statusUrlsFromCatalog,
   setRoutesInCatalog,
   ThreadTriageOutboxStore,
 } from "@t3tools/client-runtime/platform";
@@ -161,6 +163,10 @@ export const layer = Layer.effectContext(
         Effect.map(lastConnectedRoutesFromCatalog),
         Effect.mapError(targetError("list-targets")),
       ),
+      listStatusUrls: catalog.read.pipe(
+        Effect.map(statusUrlsFromCatalog),
+        Effect.mapError(targetError("list-targets")),
+      ),
     });
     const registrationStore = Persistence.ConnectionRegistrationStore.of({
       register: Effect.fn("Persistence.ConnectionRegistrationStore.register")(
@@ -229,6 +235,12 @@ export const layer = Layer.effectContext(
         catalog
           .update((document) => setLastConnectedRouteInCatalog(document, environmentId, routeId))
           .pipe(Effect.mapError(targetError("set-connection-routes"))),
+      ),
+      setStatusUrl: Effect.fn("Persistence.ConnectionRegistrationStore.setStatusUrl")(
+        (environmentId, url) =>
+          catalog
+            .update((document) => setStatusUrlInCatalog(document, environmentId, url))
+            .pipe(Effect.mapError(targetError("set-connection-routes"))),
       ),
     });
     const profileStore = ProfileStore.make({

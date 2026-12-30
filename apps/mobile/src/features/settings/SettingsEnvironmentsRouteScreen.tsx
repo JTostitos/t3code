@@ -3,6 +3,7 @@ import { useNavigation } from "@react-navigation/native";
 import { groupEnvironments } from "@t3tools/client-runtime/environment-page";
 import { pullRequestRoutingSummary } from "@t3tools/client-runtime/pull-request-routing-options";
 import { managedRelaySessionAtom } from "@t3tools/client-runtime/relay";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
 import { View } from "react-native";
@@ -19,7 +20,13 @@ import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScroll
 import { environmentCatalog } from "../../connection/catalog";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
+import {
+  forgetRetiredEnvironmentsAtom,
+  mobilePreferencesAtom,
+  saveMobilePreferences,
+} from "../../state/preferences";
 import type { ConnectedEnvironmentSummary } from "../../state/remote-runtime-types";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
 import { useConnectionController } from "../connection/useConnectionController";
 import { SwipeableScrollGateProvider, useSwipeableScrollGate } from "../home/thread-swipe-actions";
@@ -30,6 +37,7 @@ import {
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
+import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import { AvailableEnvironmentRow, EnvironmentListRow, useOpenSwipe } from "./EnvironmentListRows";
 import { refreshServerUpdates, UpdateAllServersSection } from "./UpdateAllServersSection";
 
@@ -45,6 +53,9 @@ export function SettingsEnvironmentsRouteScreen() {
   const controller = useConnectionController();
   const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
   const permissions = useAtomValue(environmentCatalog.pullRequestRoutingPermissionsValueAtom);
+  const preferences = useAtomValue(mobilePreferencesAtom);
+  const forgetRetired = useAtomValue(forgetRetiredEnvironmentsAtom);
+  const savePreferences = useAtomCommand(saveMobilePreferences);
   const relaySession = useAtomValue(managedRelaySessionAtom);
   const headerIconColor = useUniwindTheme()["--color-icon"];
   const signedIn = SHOWCASE_ENABLED || relaySession !== null;
@@ -178,10 +189,12 @@ export function SettingsEnvironmentsRouteScreen() {
               )}
             </SettingsSection>
           )}
-          {catalog.entries.size < 2 ? null : (
-            <SettingsSection
-              title={gt({ context: "section of settings for every machine" })`All environments`}
-            >
+          <SettingsSection
+            separated
+            title={gt({ context: "section of settings for every machine" })`All environments`}
+            footer={gt`When an environment you can't reach reports that it is retired, remove it from this device. This also deletes its pairing, cached threads, drafts and unsent messages here.`}
+          >
+            {catalog.entries.size < 2 ? null : (
               <ListRow
                 icon={PullRequestGlyph.pullRequest}
                 label={gt`Pull request routing`}
@@ -189,8 +202,17 @@ export function SettingsEnvironmentsRouteScreen() {
                 oneLine
                 onPress={() => navigation.navigate("SettingsPullRequestRouting")}
               />
-            </SettingsSection>
-          )}
+            )}
+            <SettingsSwitchRow
+              icon="trash"
+              label={gt`Forget retired environments`}
+              value={forgetRetired}
+              disabled={!AsyncResult.isSuccess(preferences)}
+              onValueChange={(forgetRetiredEnvironments) =>
+                void savePreferences({ forgetRetiredEnvironments })
+              }
+            />
+          </SettingsSection>
         </ScrollView>
       </SwipeableScrollGateProvider>
     </SettingsScreen>

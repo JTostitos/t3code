@@ -5,6 +5,7 @@ import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 import { type MarkedText, resolveMarkedText } from "../errors/translatable.ts";
+import type { ForgottenEnvironment } from "../platform/capabilities.ts";
 import type { ConnectionCatalogEntry } from "./catalog.ts";
 import type { ConnectionTarget, SupervisorConnectionState } from "./model.ts";
 import { connectionRouteId, connectionRoutes, routeHttpBaseUrl } from "./routes.ts";
@@ -248,4 +249,14 @@ export function connectionCatalogDisplayUrl(entry: ConnectionCatalogEntry): stri
         ? `${entry.profile.value.target.username}@${entry.profile.value.target.hostname}`
         : null;
   }
+}
+
+/** Says which environment "Forget retired environments" just removed. */
+export function forgottenEnvironmentText(
+  { label, reason }: ForgottenEnvironment,
+  resolve: M = mSource,
+): string {
+  return reason === undefined
+    ? resolve(msg`Removed ${{ environment: label }}`)
+    : resolve(msg`Removed ${{ environment: label }}: ${{ reason }}`);
 }

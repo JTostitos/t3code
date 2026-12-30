@@ -13,6 +13,8 @@ import {
   setConnectionEnabledInCatalog,
   setConnectionPinnedInCatalog,
   setLastConnectedRouteInCatalog,
+  setStatusUrlInCatalog,
+  statusUrlsFromCatalog,
   setRoutesInCatalog,
   replaceCatalogValue,
   Persistence,
@@ -868,6 +870,10 @@ export const layer = Layer.effectContext(
         Effect.map(lastConnectedRoutesFromCatalog),
         Effect.mapError((cause) => persistenceError("list-targets", cause)),
       ),
+      listStatusUrls: catalog.read.pipe(
+        Effect.map(statusUrlsFromCatalog),
+        Effect.mapError((cause) => persistenceError("list-targets", cause)),
+      ),
     });
     const registrationStore = Persistence.ConnectionRegistrationStore.of({
       register: Effect.fn("Persistence.ConnectionRegistrationStore.register")(
@@ -918,6 +924,13 @@ export const layer = Layer.effectContext(
           .update((document) => setLastConnectedRouteInCatalog(document, environmentId, routeId))
           .pipe(Effect.mapError((cause) => persistenceError("set-connection-routes", cause)));
       }),
+      setStatusUrl: Effect.fn("Persistence.ConnectionRegistrationStore.setStatusUrl")(
+        function (environmentId, url) {
+          return catalog
+            .update((document) => setStatusUrlInCatalog(document, environmentId, url))
+            .pipe(Effect.mapError((cause) => persistenceError("set-connection-routes", cause)));
+        },
+      ),
     });
     const profileStore = ProfileStore.make({
       get: (connectionId) =>

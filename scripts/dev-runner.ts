@@ -394,8 +394,10 @@ export const createDevRunnerEnv = Effect.fn("dev-runner.createDevRunnerEnv")(fun
     delete output.T3CODE_DEV_AUTH_TOKEN;
   }
 
-  // Agent shells inherit the parent T3 server's bind settings; only --host widens the dev server.
+  // Agent shells inherit the parent T3 server's settings. Only --host widens the dev server, and
+  // the parent's status URL answers for the parent.
   delete output.T3CODE_LAN;
+  delete output.T3CODE_STATUS_URL;
   if (!isDesktopMode && host !== undefined) {
     output.T3CODE_HOST = host;
   } else {

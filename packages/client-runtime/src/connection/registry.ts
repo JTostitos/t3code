@@ -2,6 +2,7 @@ import { routineSpan } from "@t3tools/shared/routineSpan";
 import { msg } from "gt-i18n";
 import { translatableDetail } from "../errors/translatable.ts";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { DesktopSshEnvironmentDisconnectOptions } from "@t3tools/contracts/ipc";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
@@ -47,6 +48,7 @@ import {
 } from "./pullRequestRoutingPermissions.ts";
 import {
   connectionRouteId,
+  connectionRouteKind,
   connectionRoutes,
   credentialConnectionId,
   entryWithLabel,
@@ -98,6 +100,30 @@ export class PlatformEnvironmentRemovalError extends Schema.TaggedError<Platform
   }
 }
 
+/**
+ * Whether the last attempt left the host unreachable, so it may be retired. A failure of this
+ * device or T3 Connect says nothing about a host reached only through T3 Connect. With a direct
+ * route it does not stand alone: that route did not connect either, but only one failure is kept.
+ */
+export function isUnreachable(
+  entry: ConnectionCatalogEntry,
+  { phase, lastFailure }: SupervisorConnectionState,
+): boolean {
+  return (
+    (phase === "backoff" || phase === "blocked") &&
+    lastFailure !== null &&
+    lastFailure.reason !== "unsupported" &&
+    lastFailure.reason !== "approval-pending" &&
+    ((lastFailure.hop !== "device" && lastFailure.hop !== "relay") ||
+      connectionRoutes(entry).some((route) => connectionRouteKind(route) !== "relay"))
+  );
+}
+
+/** A status URL's confirmation that its environment is gone for good. */
+export interface Retirement {
+  readonly reason: string | undefined;
+}
+
 interface RegistrationOptions {
   readonly knownAddressOnly?: boolean;
   readonly sshTunnelClaim?: string;
@@ -112,6 +138,8 @@ export class EnvironmentRegistry extends Context.Service<
       ReadonlyMap<EnvironmentId, ConnectionCatalogEntry>
     >;
     readonly networkStatus: SubscriptionRef.SubscriptionRef<NetworkStatus>;
+    /** Where each saved environment said to ask whether it is retired. */
+    readonly statusUrls: SubscriptionRef.SubscriptionRef<ReadonlyMap<EnvironmentId, string>>;
     readonly start: Effect.Effect<void>;
     /**
      * Succeeds with `false` and changes nothing for a platform-managed environment. `adopt` is the
@@ -150,6 +178,21 @@ export class EnvironmentRegistry extends Context.Service<
     ) => Effect.Effect<void>;
     readonly remove: (
       environmentId: EnvironmentId,
+    ) => Effect.Effect<
+      void,
+      | Persistence.ConnectionPersistenceError
+      | ConnectionAttemptError
+      | EnvironmentNotRegisteredError
+      | PlatformEnvironmentRemovalError
+    >;
+    /**
+     * Removes an environment its status URL reports as retired. Unlike `remove`, never contacts the
+     * host. Does nothing unless the client allows it and the environment is still unreachable.
+     */
+    readonly forgetRetired: (
+      environmentId: EnvironmentId,
+      statusUrl: string,
+      retirement: Retirement,
     ) => Effect.Effect<
       void,
       | Persistence.ConnectionPersistenceError
@@ -272,10 +315,12 @@ export const make = Effect.gen(function* () {
   const driver = yield* ConnectionDriver.ConnectionDriver;
   const wakeups = yield* ConnectionWakeups.ConnectionWakeups;
   const ssh = yield* ClientCapabilities.SshEnvironmentGateway;
+  const retiredEnvironments = yield* ClientCapabilities.RetiredEnvironments;
   const persistedTargets = yield* storage.list;
   const disabledEnvironmentIds = new Set(yield* storage.listDisabled);
   const initialPinnedEnvironmentIds = new Set(yield* storage.listPinned);
   const initialLastConnectedRoutes = yield* storage.listLastConnectedRoutes;
+  const statusUrls = yield* SubscriptionRef.make(yield* storage.listStatusUrls);
   const loadRoute = Effect.fn("EnvironmentRegistry.loadRoute")(function* (
     target: ConnectionTarget,
   ) {
@@ -443,6 +488,40 @@ export const make = Effect.gen(function* () {
     );
   });
 
+  // Not the lease lock: a session waits for that one to close, so a slow save would delay reconnecting.
+  const statusUrlLock = yield* Semaphore.make(1);
+  const rememberStatusUrl = Effect.fn("EnvironmentRegistry.rememberStatusUrl")(
+    function* (environmentId: EnvironmentId, statusUrl: string | null) {
+      if ((yield* Ref.get(platformEnvironmentIds)).has(environmentId)) return;
+      const known = (yield* SubscriptionRef.get(statusUrls)).get(environmentId) ?? null;
+      if (known === statusUrl) return;
+      // Saved first: a failed save must look unsaved, so the next connection tries again.
+      yield* registrations.setStatusUrl(environmentId, statusUrl);
+      if (statusUrl === null) return yield* forgetStatusUrl(environmentId);
+      yield* SubscriptionRef.update(statusUrls, (current) =>
+        new Map(current).set(environmentId, statusUrl),
+      );
+    },
+    statusUrlLock.withPermits(1),
+    (save, environmentId) =>
+      save.pipe(
+        Effect.catch((error) =>
+          Effect.logWarning("Could not save the environment's status URL.", {
+            environmentId,
+            error,
+          }),
+        ),
+      ),
+  );
+
+  const forgetStatusUrl = (environmentId: EnvironmentId) =>
+    SubscriptionRef.updateSome(statusUrls, (current) => {
+      if (!current.has(environmentId)) return Option.none();
+      const next = new Map(current);
+      next.delete(environmentId);
+      return Option.some(next);
+    });
+
   /** Unless it is one of the `kept` routes. */
   const forgetLastConnectedRoute = (
     environmentId: EnvironmentId,
@@ -478,6 +557,7 @@ export const make = Effect.gen(function* () {
             learnRoutes: (input) => learnRoutes({ environmentId, ...input }),
             followLabel: (label) => followServerLabel(environmentId, label),
             rememberConnectedRoute: (routeId) => rememberConnectedRoute(environmentId, routeId),
+            rememberStatusUrl: (statusUrl) => rememberStatusUrl(environmentId, statusUrl),
           }).pipe(
             Effect.provideService(Connectivity.Connectivity, connectivity),
             Effect.provideService(ConnectionDriver.ConnectionDriver, driver),
@@ -1099,10 +1179,12 @@ export const make = Effect.gen(function* () {
       return next;
     });
     yield* closeServiceScope(environmentId);
+    // After the scope, which ends a save that would put it back.
+    yield* forgetStatusUrl(environmentId);
   });
 
-  /** Callers hold its lease lock. */
-  const removeLocked = Effect.fn("EnvironmentRegistry.removeLocked")(function* (
+  /** Deletes what this device holds and returns the entry it had. Callers hold its lease lock. */
+  const forgetLocked = Effect.fn("EnvironmentRegistry.forgetLocked")(function* (
     environmentId: EnvironmentId,
   ) {
     if ((yield* Ref.get(platformEnvironmentIds)).has(environmentId)) {
@@ -1116,21 +1198,62 @@ export const make = Effect.gen(function* () {
     yield* registrations.remove(environmentId);
     yield* uninstallLocked(environmentId);
     yield* clearData(environmentId);
+    return entry;
+  });
 
-    for (const route of connectionRoutes(entry)) {
-      const profile = Option.getOrNull(route.profile);
-      if (profile !== null && isSshConnectionProfile(profile)) {
-        yield* disconnectSsh(environmentId, profile);
-      }
-    }
+  /** Callers hold its lease lock. */
+  const removeLocked = Effect.fn("EnvironmentRegistry.removeLocked")(function* (
+    environmentId: EnvironmentId,
+  ) {
+    yield* disconnectSshRoutes(yield* forgetLocked(environmentId));
   });
 
   const remove = Effect.fn("EnvironmentRegistry.remove")(function* (environmentId: EnvironmentId) {
     return yield* withLeaseLock(environmentId, removeLocked(environmentId));
   });
 
-  const disconnectSsh = (environmentId: EnvironmentId, profile: SshConnectionProfile) =>
-    ssh.disconnect(profile.target).pipe(
+  const forgetRetired: EnvironmentRegistry["Service"]["forgetRetired"] = Effect.fn(
+    "EnvironmentRegistry.forgetRetired",
+  )(function* (environmentId, statusUrl, { reason }) {
+    // The host may be back and answering an attempt already under way, so that attempt decides.
+    yield* stateChanges(environmentId).pipe(
+      Stream.filter((current) => current.phase !== "connecting"),
+      Stream.runHead,
+    );
+    // Removal ends the watcher that called this, so once it starts it must run to the end.
+    yield* withLeaseLock(
+      environmentId,
+      Effect.gen(function* () {
+        const entry = (yield* SubscriptionRef.get(entries)).get(environmentId);
+        const lease = (yield* SubscriptionRef.get(serviceScopes)).get(environmentId);
+        if (
+          !retiredEnvironments.enabled() ||
+          wakeups.appState?.current() === "background" ||
+          (yield* SubscriptionRef.get(networkStatus)) === "offline" ||
+          (yield* SubscriptionRef.get(statusUrls)).get(environmentId) !== statusUrl ||
+          (yield* Ref.get(platformEnvironmentIds)).has(environmentId) ||
+          entry?.enabled !== true ||
+          lease === undefined ||
+          !isUnreachable(entry, yield* SubscriptionRef.get(lease.supervisor.state))
+        ) {
+          return;
+        }
+        yield* forgetLocked(environmentId);
+        yield* Effect.sync(() =>
+          retiredEnvironments.onForgotten({ label: entry.target.label, reason }),
+        );
+        // Its address may belong to another machine by now, which could even ask for a password.
+        yield* disconnectSshRoutes(entry, { tunnelOnly: true }).pipe(Effect.forkIn(registryScope));
+      }).pipe(Effect.uninterruptible),
+    );
+  });
+
+  const disconnectSsh = (
+    environmentId: EnvironmentId,
+    profile: SshConnectionProfile,
+    options?: DesktopSshEnvironmentDisconnectOptions,
+  ) =>
+    ssh.disconnect(profile.target, options).pipe(
       Effect.tapError((error) =>
         Effect.logWarning("Could not disconnect the managed SSH environment.", {
           environmentId,
@@ -1139,6 +1262,18 @@ export const make = Effect.gen(function* () {
       ),
       Effect.ignore,
     );
+
+  const disconnectSshRoutes = Effect.fnUntraced(function* (
+    entry: ConnectionCatalogEntry,
+    options?: DesktopSshEnvironmentDisconnectOptions,
+  ) {
+    for (const route of connectionRoutes(entry)) {
+      const profile = Option.getOrNull(route.profile);
+      if (profile !== null && isSshConnectionProfile(profile)) {
+        yield* disconnectSsh(entry.target.environmentId, profile, options);
+      }
+    }
+  });
 
   // Plain HTTP routes are unusable from an HTTPS page, which blocks mixed content.
   const allowInsecureRoutes =
@@ -1443,14 +1578,7 @@ export const make = Effect.gen(function* () {
         }
         // The supervisor only owns the RPC session. A managed SSH backend and
         // its tunnel outlive it, so switching off tears those down as well.
-        if (!enabled) {
-          for (const route of connectionRoutes(entry)) {
-            const profile = Option.getOrNull(route.profile);
-            if (profile !== null && isSshConnectionProfile(profile)) {
-              yield* disconnectSsh(environmentId, profile);
-            }
-          }
-        }
+        if (!enabled) yield* disconnectSshRoutes(entry);
       }),
     );
   });
@@ -1572,12 +1700,14 @@ export const make = Effect.gen(function* () {
   return EnvironmentRegistry.of({
     entries,
     networkStatus,
+    statusUrls,
     start,
     register,
     relayGeneration: Ref.get(relayGeneration),
     assertKnownAddress,
     reconcilePlatform,
     remove,
+    forgetRetired,
     removeRoute,
     reorderRoutes,
     followServerLabel,

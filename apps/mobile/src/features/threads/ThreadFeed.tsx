@@ -245,6 +245,7 @@ import {
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { Toast } from "../../components/ui/Toast";
+import { useTopToast } from "../../components/ui/topToast";
 import { VideoPreviewModal, type VideoPreviewSource } from "../../components/ui/VideoPreviewModal";
 import {
   markdownFileEmbedLabel,
@@ -3832,6 +3833,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     setPreview((current) => (current === null ? null : { ...current, video: null }));
   const [toast, setToast] = useState<{ message: string; until: number } | null>(null);
   const toastExpired = useDeadlinePassed(toast?.until ?? null);
+  useTopToast(toast !== null && !toastExpired);
   const showToast = useStableCallback((message: string) =>
     setToast({ message, until: Date.now() + 2_000 }),
   );

@@ -1,4 +1,5 @@
 import type { EnvironmentId as EnvironmentIdType } from "@t3tools/contracts/baseSchemas";
+import { parseUrl } from "@t3tools/shared/url";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
@@ -135,6 +136,23 @@ export function createEnvironmentCatalogAtoms<R, E>(
     AsyncResult.getOrElse(get(networkStatusAtom), () => "unknown" as const),
   ).pipe(Atom.withLabel("environment-network-status-value"));
 
+  const statusUrlsAtom = runtime.atom(
+    Stream.unwrap(
+      EnvironmentRegistry.EnvironmentRegistry.pipe(
+        Effect.map((registry) => SubscriptionRef.changes(registry.statusUrls)),
+      ),
+    ),
+    { initialValue: new Map<EnvironmentIdType, string>() },
+  );
+
+  /** The host that says when an environment is retired, `null` when none is saved. */
+  const statusHostAtom = Atom.family((environmentId: EnvironmentIdType) =>
+    Atom.make((get) => {
+      const url = AsyncResult.getOrElse(get(statusUrlsAtom), () => null)?.get(environmentId);
+      return url === undefined ? null : (parseUrl(url)?.host ?? url);
+    }).pipe(Atom.withLabel(`environment-status-host:${environmentId}`)),
+  );
+
   const stateAtom = Atom.family((environmentId: EnvironmentIdType) =>
     runtime.atom(
       followStreamInEnvironment(
@@ -238,6 +256,7 @@ export function createEnvironmentCatalogAtoms<R, E>(
     setPullRequestRoutingPermission,
     networkStatusAtom,
     networkStatusValueAtom,
+    statusHostAtom,
     stateAtom,
     sessionGenerationAtom,
     register,

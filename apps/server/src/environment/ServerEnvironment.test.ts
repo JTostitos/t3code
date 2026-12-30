@@ -299,6 +299,29 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("ServerEnvironmen
     }),
   );
 
+  it.effect("publishes a status URL only when it was given one", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const baseDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-status-url-test-" });
+      const config = yield* makeServerConfig(baseDir);
+      const describeWith = (serverConfig: ServerConfig.ServerConfig["Service"]) =>
+        ServerEnvironment.ServerEnvironment.pipe(
+          Effect.flatMap((environment) => environment.getDescriptor),
+          Effect.provide(
+            ServerEnvironment.layer.pipe(
+              Layer.provide(ServerSecretStore.layer),
+              Layer.provide(ServerSettings.layerTest()),
+              Layer.provide(Layer.succeed(ServerConfig.ServerConfig, serverConfig)),
+            ),
+          ),
+        );
+
+      const statusUrl = "https://ci.example.com/env/1";
+      expect((yield* describeWith({ ...config, statusUrl })).statusUrl).toBe(statusUrl);
+      expect(yield* describeWith(config)).not.toHaveProperty("statusUrl");
+    }),
+  );
+
   it.effect("names itself from settings and falls back to the machine name", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;

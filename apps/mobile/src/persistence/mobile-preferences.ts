@@ -198,6 +198,8 @@ export interface Preferences {
   readonly microphones?: ReadonlyArray<MicrophoneEntry>;
   readonly dictationEnabled?: boolean;
   readonly rawAudioEnabled?: boolean;
+  /** Unset means off: an unreachable environment stays even when it reports that it is retired. */
+  readonly forgetRetiredEnvironments?: boolean;
   readonly projectGroupingEnabled?: boolean;
   readonly projectGroupingMode?: SidebarProjectGroupingMode;
   readonly toolCallVisibility?: ToolCallVisibility;
@@ -329,6 +331,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     microphones?: ReadonlyArray<MicrophoneEntry>;
     dictationEnabled?: boolean;
     rawAudioEnabled?: boolean;
+    forgetRetiredEnvironments?: boolean;
     projectGroupingEnabled?: boolean;
     projectGroupingMode?: SidebarProjectGroupingMode;
     toolCallVisibility?: ToolCallVisibility;
@@ -493,6 +496,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     parsed.reviewDefaultSection === "latest-turn"
   ) {
     preferences.reviewDefaultSection = parsed.reviewDefaultSection;
+  }
+  if (typeof parsed.forgetRetiredEnvironments === "boolean") {
+    preferences.forgetRetiredEnvironments = parsed.forgetRetiredEnvironments;
   }
   if (typeof parsed.streamingHapticsEnabled === "boolean") {
     preferences.streamingHapticsEnabled = parsed.streamingHapticsEnabled;

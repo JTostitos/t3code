@@ -60,6 +60,7 @@ export interface InMemoryStorage {
   readonly removedEnvs: Set<EnvironmentId>;
   readonly pinnedEnvs: Set<EnvironmentId>;
   readonly lastConnectedRoutes: Map<EnvironmentId, string>;
+  readonly statusUrls: Map<EnvironmentId, string>;
   readonly awaitLastConnectedRoute: (
     environmentId: EnvironmentId,
     expectedRouteId: string | undefined,
@@ -108,6 +109,9 @@ export interface InMemoryStorage {
         routes: ReadonlyArray<PersistedConnectionTarget>,
       ) => Effect.Effect<void, Persistence.ConnectionPersistenceError>)
     | undefined;
+  beforeSetStatusUrl?:
+    | (() => Effect.Effect<void, Persistence.ConnectionPersistenceError>)
+    | undefined;
   beforeRegistrationRemove?:
     | ((
         environmentId: EnvironmentId,
@@ -140,6 +144,7 @@ export const makeInMemoryStorage = (): InMemoryStorage => {
   const unlistedEnvs = new Set<EnvironmentId>();
   const pinnedEnvs = new Set<EnvironmentId>();
   const lastConnectedRoutes = new Map<EnvironmentId, string>();
+  const statusUrls = new Map<EnvironmentId, string>();
   const lastConnectedRouteWaiters = new Set<() => void>();
   const notifyLastConnectedRouteWaiters = () => {
     for (const notify of lastConnectedRouteWaiters) notify();
@@ -189,6 +194,7 @@ export const makeInMemoryStorage = (): InMemoryStorage => {
     removedEnvs,
     pinnedEnvs,
     lastConnectedRoutes,
+    statusUrls,
     awaitLastConnectedRoute,
     profiles,
     credentials,
@@ -219,6 +225,7 @@ export const makeInMemoryStorage = (): InMemoryStorage => {
           listLastConnectedRoutes: Effect.sync(
             () => new Map<EnvironmentId, string>(lastConnectedRoutes),
           ),
+          listStatusUrls: Effect.sync(() => new Map<EnvironmentId, string>(statusUrls)),
         }),
       );
 
@@ -322,6 +329,7 @@ export const makeInMemoryStorage = (): InMemoryStorage => {
             disabledEnvs.delete(environmentId);
             dpopTokens.delete(environmentId);
             lastConnectedRoutes.delete(environmentId);
+            statusUrls.delete(environmentId);
             if (options?.preservePin !== true) {
               pinnedEnvs.delete(environmentId);
             }
@@ -340,6 +348,12 @@ export const makeInMemoryStorage = (): InMemoryStorage => {
             Effect.sync(() => {
               if (pinned) pinnedEnvs.add(environmentId);
               else pinnedEnvs.delete(environmentId);
+            }),
+          setStatusUrl: (environmentId, url) =>
+            Effect.gen(function* () {
+              yield* storage.beforeSetStatusUrl?.() ?? Effect.void;
+              if (url === null) statusUrls.delete(environmentId);
+              else if (targetsByEnv.has(environmentId)) statusUrls.set(environmentId, url);
             }),
           setLastConnectedRoute: (environmentId, routeId) =>
             Effect.sync(() => {
@@ -585,6 +599,9 @@ export interface FakePlatform {
     setPrepareHandler: (
       handler: ClientCapabilities.SshEnvironmentGateway["Service"]["prepare"],
     ) => void;
+    setDisconnectHandler: (
+      handler: ClientCapabilities.SshEnvironmentGateway["Service"]["disconnect"],
+    ) => void;
   };
   readonly makeLayer: () => Layer.Layer<
     | Connectivity.Connectivity
@@ -685,6 +702,8 @@ export const makeFakePlatform = Effect.fn("ClientTestkit.makeFakePlatform")(func
     Effect.die(new Error("SSH provision handler not configured for this test"));
   let prepareHandler: ClientCapabilities.SshEnvironmentGateway["Service"]["prepare"] = () =>
     Effect.die(new Error("SSH prepare handler not configured for this test"));
+  let disconnectHandler: ClientCapabilities.SshEnvironmentGateway["Service"]["disconnect"] = () =>
+    Effect.void;
 
   const clientMetadata = options.clientMetadata ?? {
     surface: "web",
@@ -769,9 +788,10 @@ export const makeFakePlatform = Effect.fn("ClientTestkit.makeFakePlatform")(func
             });
             return prepareHandler(input);
           },
-          disconnect: (target) =>
-            Effect.sync(() => {
+          disconnect: (target, disconnectOptions) =>
+            Effect.suspend(() => {
               disconnectCalls.push(target);
+              return disconnectHandler(target, disconnectOptions);
             }),
         }),
       ),
@@ -815,6 +835,9 @@ export const makeFakePlatform = Effect.fn("ClientTestkit.makeFakePlatform")(func
       },
       setPrepareHandler: (handler) => {
         prepareHandler = handler;
+      },
+      setDisconnectHandler: (handler) => {
+        disconnectHandler = handler;
       },
     },
     makeLayer,

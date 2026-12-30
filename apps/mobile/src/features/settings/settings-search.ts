@@ -24,6 +24,7 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`remote`,
     msg({ context: "settings search keyword" })`linked environments`,
     msg({ context: "settings search keyword" })`link machine`,
+    msg("Forget retired environments"),
     "tailscale",
   ],
   SettingsAccess: [

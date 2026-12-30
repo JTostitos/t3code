@@ -67,6 +67,7 @@ import {
   readDesktopBootstrapsResult,
   type DesktopBootstrapsRead,
 } from "./desktopLocal";
+import { retiredEnvironments } from "./retiredEnvironments";
 import * as ConnectionStorage from "./storage";
 import { browserThreadTriageOutboxStore } from "./threadTriageOutboxStore";
 import { clientPresentationMetadata } from "./clientMetadata";
@@ -520,7 +521,7 @@ const layerCapabilities = Layer.effectContext(
         }
         return yield* prepareDesktopSshEnvironment(bridge, input);
       }),
-      disconnect: Effect.fn("web.connectionPlatform.ssh.disconnect")(function* (target) {
+      disconnect: Effect.fn("web.connectionPlatform.ssh.disconnect")(function* (target, options) {
         const m = yield* Effect.promise(() => getMessages());
         const bridge = window.desktopBridge;
         if (bridge === undefined) {
@@ -529,7 +530,7 @@ const layerCapabilities = Layer.effectContext(
         pendingSshSetups.delete(sshSetupKey(target, false));
         pendingSshSetups.delete(sshSetupKey(target, true));
         yield* Effect.tryPromise({
-          try: () => bridge.disconnectSshEnvironment(target),
+          try: () => bridge.disconnectSshEnvironment(target, options),
           catch: (cause) =>
             new ConnectionTransientError({
               reason: "remote-unavailable",
@@ -545,6 +546,7 @@ const layerCapabilities = Layer.effectContext(
       Context.add(ClientCapabilities.RelayDeviceIdentity, identity),
       Context.add(ClientCapabilities.ClientPresentation, presentation),
       Context.add(ClientCapabilities.SshEnvironmentGateway, ssh),
+      Context.add(ClientCapabilities.RetiredEnvironments, retiredEnvironments),
     );
   }),
 );

@@ -20,6 +20,7 @@ import {
   CONNECTION_ROUTE_ICONS,
   ENVIRONMENT_ACTIONS,
   environmentPageActions,
+  environmentStatusUrlText,
 } from "@t3tools/client-runtime/environment-page";
 import { connectionRouteKind } from "@t3tools/client-runtime/connection";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
@@ -39,6 +40,7 @@ import type { SettingsRoutes } from "../../routes.ts";
 import { relayEnvironmentDiscovery } from "../../state/cloud.ts";
 import { environmentCatalog, environmentPresentations } from "../../state/environments.ts";
 import { peerLinkEnvironment } from "../../state/peerLinks.ts";
+import { preferencesAtom } from "../../state/preferences.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { useEnvironmentScope } from "../../state/server.ts";
 import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
@@ -98,6 +100,7 @@ const ADD_ROUTE: PageBlock = { key: "add-route", node: <AddRouteRow /> };
 const AFTER: ReadonlyArray<PageBlock> = [
   { key: "routes-footer", node: <RoutesFooter /> },
   { key: "about", node: <AboutBlock />, gap: 0 },
+  { key: "status-url", node: <StatusUrlBlock />, gap: 0 },
 ];
 
 function Environment({ presentation }: { readonly presentation: EnvironmentPresentation }) {
@@ -434,6 +437,23 @@ function AboutBlock() {
   );
 }
 
+function StatusUrlBlock() {
+  const m = useMessages();
+  const { environmentId } = useEnvironmentPage().presentation.entry.target;
+  const { value, explanation } = environmentStatusUrlText(
+    useAtomValue(environmentCatalog.statusHostAtom(environmentId)),
+    useAtomValue(preferencesAtom, (p) => p.forgetRetiredEnvironments),
+    m,
+  );
+  return (
+    <OptionalBlock>
+      <GroupedSection footer={explanation}>
+        <GroupedRow icon="globe" title={m(msg("Status URL"))} detail={value} />
+      </GroupedSection>
+    </OptionalBlock>
+  );
+}
+
 function SectionTitle(props: { readonly children: string }) {
   const theme = useTheme();
   const size = useTextRoles();
@@ -465,7 +485,7 @@ function SectionFooter(props: { readonly children: string }) {
 }
 
 /** A switch as the page's other rows look. The whole row flips it. */
-function SwitchRow(props: {
+export function SwitchRow(props: {
   readonly icon: string;
   readonly title: string;
   readonly value: boolean;

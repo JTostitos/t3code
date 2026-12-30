@@ -14,6 +14,27 @@ const descriptor = {
 } as const;
 
 describe("ExecutionEnvironmentDescriptor", () => {
+  it("keeps a usable status URL and drops one it cannot use", () => {
+    expect(decodeDescriptor(descriptor)).not.toHaveProperty("statusUrl");
+    for (const statusUrl of ["https://ci.example.com/env/1?key=a@b", "http://10.0.0.4:8080"]) {
+      expect(decodeDescriptor({ ...descriptor, statusUrl }).statusUrl).toBe(statusUrl);
+    }
+    for (const statusUrl of [
+      "",
+      "ftp://host/a",
+      "https://user:pass@host/a",
+      "/relative",
+      "https://host:99999/a",
+      "https://:443",
+      "http://[",
+      "https://a%zz",
+      4,
+      null,
+    ]) {
+      expect(decodeDescriptor({ ...descriptor, statusUrl })).not.toHaveProperty("statusUrl");
+    }
+  });
+
   it("decodes old, recognized and future manual installation descriptors", () => {
     expect(decodeDescriptor(descriptor).capabilities.serverInstallation).toBeUndefined();
     for (const installation of [

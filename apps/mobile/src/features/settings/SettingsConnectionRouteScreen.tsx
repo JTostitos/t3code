@@ -58,9 +58,11 @@ export function SettingsConnectionRouteScreen({
   if (presentation === null || route === undefined) {
     return (
       <SettingsScreen title="">
-        <Text className="p-5 text-base text-foreground-muted">
-          <T>This route is no longer saved on this device.</T>
-        </Text>
+        <ScreenScrollView contentInsetAdjustmentBehavior="automatic" className="flex-1">
+          <Text className="p-5 text-base text-foreground-muted">
+            <T>This route is no longer saved on this device.</T>
+          </Text>
+        </ScreenScrollView>
       </SettingsScreen>
     );
   }

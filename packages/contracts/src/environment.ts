@@ -296,6 +296,33 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
 });
 export type ExecutionEnvironmentCapabilities = typeof ExecutionEnvironmentCapabilities.Type;
 
+function isUsableStatusUrl(value: string): boolean {
+  if (!/^https?:\/\/[^\s/?#@\\]+(?:[/?#]\S*)?$/i.test(value)) return false;
+  // The pattern alone lets through addresses such as `https://host:99999`.
+  try {
+    return new URL(value).host !== "";
+  } catch {
+    return false;
+  }
+}
+
+/** An http(s) address without embedded credentials, which anyone who reads the descriptor would see. */
+export const EnvironmentStatusUrl = TrimmedNonEmptyString.check(
+  Schema.isMaxLength(2048),
+  Schema.makeFilter((value: string) => isUsableStatusUrl(value.trim()), {
+    expected: "an http or https URL without a username or password",
+  }),
+);
+export type EnvironmentStatusUrl = typeof EnvironmentStatusUrl.Type;
+
+/** What a status URL answers. Only `retired: true` for the environment that named the URL counts. */
+export const EnvironmentStatusResponse = Schema.Struct({
+  environmentId: EnvironmentId,
+  retired: Schema.Boolean,
+  reason: ForwardCompatibleOptional(Schema.String),
+});
+export type EnvironmentStatusResponse = typeof EnvironmentStatusResponse.Type;
+
 export const ExecutionEnvironmentDescriptor = Schema.Struct({
   environmentId: EnvironmentId,
   label: TrimmedNonEmptyString,
@@ -310,6 +337,11 @@ export const ExecutionEnvironmentDescriptor = Schema.Struct({
    * for it or report it as failing. Absent on older servers and until two days are measured.
    */
   alwaysOn: Schema.optionalKey(Schema.Boolean),
+  /**
+   * Where clients can ask whether this environment is gone for good, set with `--status-url`.
+   * It outlives the host. A client keeps it only from a session it signed in to.
+   */
+  statusUrl: ForwardCompatibleOptional(EnvironmentStatusUrl),
   capabilities: ExecutionEnvironmentCapabilities,
 });
 export type ExecutionEnvironmentDescriptor = typeof ExecutionEnvironmentDescriptor.Type;

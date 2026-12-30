@@ -2,6 +2,7 @@ import type { AuthClientPresentationMetadata } from "@t3tools/contracts/auth";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
   DesktopSshEnvironmentBootstrap,
+  DesktopSshEnvironmentDisconnectOptions,
   DesktopSshEnvironmentTarget,
 } from "@t3tools/contracts/ipc";
 import * as Context from "effect/Context";
@@ -78,6 +79,38 @@ export class TimelineHistoryGaps extends Context.Reference<boolean>(
   { defaultValue: () => false },
 ) {}
 
+export interface ForgottenEnvironment {
+  readonly label: string;
+  readonly reason: string | undefined;
+}
+
+export interface RetiredEnvironmentsShape {
+  /** The setting, `false` until it has loaded. */
+  readonly enabled: () => boolean;
+  readonly onEnabledChange: (listener: () => void) => () => void;
+  readonly onForgotten: (environment: ForgottenEnvironment) => void;
+  /**
+   * A native client's fetch. Must refuse redirects for `redirect: "error"` or report them in
+   * `redirected`, which React Native's own fetch does not, and must never reuse a stored answer.
+   */
+  readonly fetch?: typeof globalThis.fetch;
+}
+
+/**
+ * Lets this client forget an environment that its status URL reports as retired. Off unless the
+ * client supplies its "Forget retired environments" setting.
+ */
+export class RetiredEnvironments extends Context.Reference<RetiredEnvironmentsShape>(
+  "@t3tools/client-runtime/platform/capabilities/RetiredEnvironments",
+  {
+    defaultValue: () => ({
+      enabled: () => false,
+      onEnabledChange: () => () => {},
+      onForgotten: () => {},
+    }),
+  },
+) {}
+
 export class ClientPresentation extends Context.Service<
   ClientPresentation,
   {
@@ -117,6 +150,7 @@ export class SshEnvironmentGateway extends Context.Service<
     }) => Effect.Effect<PreparedSshEnvironment, ConnectionAttemptError>;
     readonly disconnect: (
       target: DesktopSshEnvironmentTarget,
+      options?: DesktopSshEnvironmentDisconnectOptions,
     ) => Effect.Effect<void, ConnectionAttemptError>;
   }
 >()("@t3tools/client-runtime/platform/capabilities/SshEnvironmentGateway") {}

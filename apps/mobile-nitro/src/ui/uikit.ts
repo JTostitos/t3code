@@ -254,7 +254,38 @@ export function pickDate(input: {
   );
 }
 
-let toastToken = 0;
+let currentToast: symbol | null = null;
+
+const NOTICE_DISMISS_MS = 5_000;
+/** Each stays here until it was dismissed or had its full time, so a toast that replaces it only delays it. */
+const waitingNotices: Array<string> = [];
+let noticeOnScreen: symbol | null = null;
+
+function showWaitingNotice(): void {
+  const message = waitingNotices[0];
+  if (currentToast !== null || message === undefined) return;
+  const showing = Symbol();
+  const finish = () => {
+    if (noticeOnScreen !== showing) return;
+    noticeOnScreen = null;
+    waitingNotices.shift();
+  };
+  const hide = showToast({ message, actionTitle: "", onAction: finish, onDismiss: finish });
+  noticeOnScreen = showing;
+  setTimeout(() => {
+    finish();
+    hide();
+  }, NOTICE_DISMISS_MS);
+}
+
+/**
+ * Shows a notice nobody asked for at that moment, once no other toast is on screen: `showToast`
+ * replaces the current toast, such as an Undo.
+ */
+export function showNoticeInTurn(message: string): void {
+  waitingNotices.push(message);
+  showWaitingNotice();
+}
 
 /** See T3UIKit.showToast. Returns a disposer that hides the toast only if it is still current. */
 export function showToast(input: {
@@ -265,29 +296,37 @@ export function showToast(input: {
   readonly onDismiss: () => void;
 }): () => void {
   native ??= new T3UIKit();
-  const token = ++toastToken;
+  const token = Symbol();
+  currentToast = token;
+  noticeOnScreen = null;
+  const close = () => {
+    if (currentToast === token) currentToast = null;
+  };
   native.showToast(
     input.message,
     input.actionTitle,
     input.inSidebar ?? false,
     () => {
-      if (toastToken === token) toastToken += 1;
+      close();
       input.onAction();
+      showWaitingNotice();
     },
     () => {
-      if (toastToken === token) toastToken += 1;
+      close();
       input.onDismiss();
+      showWaitingNotice();
     },
   );
   return () => {
-    if (toastToken === token) hideToast();
+    if (currentToast === token) hideToast();
   };
 }
 
 function hideToast(): void {
-  toastToken += 1;
+  currentToast = null;
   native ??= new T3UIKit();
   native.hideToast();
+  showWaitingNotice();
 }
 
 /** See T3UIKit.preloadSymbols. */

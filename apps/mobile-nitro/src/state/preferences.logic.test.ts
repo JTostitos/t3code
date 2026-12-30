@@ -165,6 +165,7 @@ describe("decodePreferences", () => {
       liveActivitiesEnabled: false,
       notificationsOnlyWhenNeeded: true,
       streamingHapticsEnabled: true,
+      forgetRetiredEnvironments: true,
       resizeImageAttachments: false,
       openThreadsAtLastUserMessage: true,
       usageLimitsShowUsed: true,

@@ -445,6 +445,19 @@ export const DesktopSshEnvironmentEnsureInputSchema = Schema.Struct({
   options: Schema.optionalKey(DesktopSshEnvironmentEnsureOptionsSchema),
 });
 
+export const DesktopSshEnvironmentDisconnectOptionsSchema = Schema.Struct({
+  /** Closes the local tunnel without contacting the host to stop its server. */
+  tunnelOnly: Schema.optionalKey(Schema.Boolean),
+});
+
+export type DesktopSshEnvironmentDisconnectOptions =
+  typeof DesktopSshEnvironmentDisconnectOptionsSchema.Type;
+
+export const DesktopSshEnvironmentDisconnectInputSchema = Schema.Struct({
+  target: DesktopSshEnvironmentTargetSchema,
+  options: Schema.optionalKey(DesktopSshEnvironmentDisconnectOptionsSchema),
+});
+
 export const DesktopSshEnvironmentEnsureResultSchema = Schema.Union([
   DesktopSshEnvironmentBootstrapSchema,
   DesktopSshPasswordPromptCancelledResultSchema,
@@ -1232,7 +1245,10 @@ export interface DesktopBridge {
     options?: DesktopSshEnvironmentEnsureOptions,
   ) => Promise<DesktopSshEnvironmentBootstrap>;
   releaseSshTunnelClaim: (claim: string) => Promise<void>;
-  disconnectSshEnvironment: (target: DesktopSshEnvironmentTarget) => Promise<void>;
+  disconnectSshEnvironment: (
+    target: DesktopSshEnvironmentTarget,
+    options?: DesktopSshEnvironmentDisconnectOptions,
+  ) => Promise<void>;
   fetchSshEnvironmentDescriptor: (httpBaseUrl: string) => Promise<ExecutionEnvironmentDescriptor>;
   bootstrapSshBearerSession: (
     httpBaseUrl: string,
