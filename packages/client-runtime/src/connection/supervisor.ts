@@ -254,6 +254,8 @@ export interface EnvironmentSupervisorOptions {
   ) => Effect.Effect<Option.Option<ConnectionCatalogEntry>, ConnectionPersistenceError>;
   /** Records the active route id after connecting so future cold starts skip dead routes. */
   readonly rememberConnectedRoute?: (routeId: string) => Effect.Effect<void>;
+  /** Records the status URL of the signed-in server, `null` when it names none. */
+  readonly rememberStatusUrl?: (statusUrl: string | null) => Effect.Effect<void>;
 }
 
 function retryDelayMs(failureCount: number, random: number): number {
@@ -1784,6 +1786,19 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
     yield* Ref.set(lastRouteId, Option.some(activeRouteId));
     if (options?.rememberConnectedRoute !== undefined) {
       yield* options.rememberConnectedRoute(activeRouteId).pipe(Effect.forkIn(supervisorScope));
+    }
+    if (options?.rememberStatusUrl !== undefined) {
+      const { rememberStatusUrl } = options;
+      yield* connectedLease.session.initialConfig.pipe(
+        Effect.flatMap((config) =>
+          // Outlives the attempt, so a session that drops now does not cut the save short.
+          rememberStatusUrl(config.environment.statusUrl ?? null).pipe(
+            Effect.forkIn(supervisorScope),
+          ),
+        ),
+        Effect.ignore,
+        Effect.forkScoped,
+      );
     }
     if (ledWithLastRoute && active.upgraded !== true) {
       yield* requestBetterRouteCheck(connectedLease);

@@ -54,6 +54,7 @@ import { ArchivedThreadsRouteScreen } from "./features/archive/ArchivedThreadsRo
 import { ConnectOnboardingRouteScreen } from "./features/cloud/ConnectOnboardingRouteScreen";
 import { AttachmentFileScreen } from "./features/files/AttachmentFileScreen";
 import { ThreadFilesTreeScreen, ThreadFileScreen } from "./features/files/ThreadFilesRouteScreen";
+import { RetiredEnvironmentNotice } from "./features/connection/RetiredEnvironmentNotice";
 import { AdaptiveWorkspaceLayout } from "./features/layout/AdaptiveWorkspaceLayout";
 import {
   HardwareKeyboardCommandOverlay,
@@ -684,6 +685,7 @@ function RootStackLayout(props: {
             </AndroidWorkspaceTabsProvider>
           </WorkspaceConnectionStatusProvider>
         </SettingsEnvironmentFilterProvider>
+        <RetiredEnvironmentNotice />
       </HardwareKeyboardCommandProvider>
     </NewTaskFlowProvider>
   );

@@ -35,7 +35,7 @@ import { deriveServerPaths } from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { acquireServerOwnership } from "../serverOwnership.ts";
 import { resolveLocalOrigin } from "../startupAccess.ts";
-import { resolveServerConfig } from "./config.ts";
+import { resolveCliAuthConfig, resolveServerConfig } from "./config.ts";
 
 const deriveExplicitServerPaths = (baseDir: string, devUrl: URL | undefined) =>
   deriveServerPaths(baseDir, devUrl, { baseDirIsExplicit: true });
@@ -251,6 +251,7 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
         tailscaleServeEnabled: Option.none<boolean>(),
         tailscaleServePort: Option.none<number>(),
         lan: Option.none<boolean>(),
+        statusUrl: Option.none<string>(),
       };
       const layerConfig = ConfigProvider.layer(
         ConfigProvider.fromEnv({ env: { T3CODE_DEV_AUTH_TOKEN: secret } }),
@@ -311,6 +312,7 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
           tailscaleServeEnabled: Option.none(),
           tailscaleServePort: Option.none(),
           lan: Option.none(),
+          statusUrl: Option.none(),
         },
         Option.some("Debug"),
       ).pipe(
@@ -376,6 +378,7 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
           tailscaleServeEnabled: Option.none(),
           tailscaleServePort: Option.none(),
           lan: Option.none(),
+          statusUrl: Option.none(),
         },
         Option.none(),
       ).pipe(
@@ -412,6 +415,7 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
           tailscaleServeEnabled: Option.none(),
           tailscaleServePort: Option.none(),
           lan: Option.none(),
+          statusUrl: Option.none(),
         },
         Option.none(),
         {
@@ -470,7 +474,51 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
     tailscaleServeEnabled: Option.none<boolean>(),
     tailscaleServePort: Option.none<number>(),
     lan: Option.none<boolean>(),
+    statusUrl: Option.none<string>(),
   });
+
+  it.effect("takes the status URL from the flag, then the environment, and refuses a bad one", () =>
+    Effect.gen(function* () {
+      const baseDir = yield* FileSystem.FileSystem.pipe(
+        Effect.flatMap((fs) => fs.makeTempDirectoryScoped({ prefix: "t3-cli-status-url-" })),
+      );
+      const resolve = (flag: string | undefined, env: Record<string, string>) =>
+        resolveServerConfig(
+          { ...minimalWebFlags(baseDir), statusUrl: Option.fromUndefinedOr(flag) },
+          Option.none(),
+        ).pipe(
+          Effect.provide(
+            Layer.merge(NetService.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env }))),
+          ),
+        );
+      const env = { T3CODE_STATUS_URL: "https://env.example.com/1" };
+
+      expect((yield* resolve("https://flag.example.com/1", env)).statusUrl).toBe(
+        "https://flag.example.com/1",
+      );
+      expect((yield* resolve(undefined, env)).statusUrl).toBe(env.T3CODE_STATUS_URL);
+      expect(yield* resolve(undefined, {})).not.toHaveProperty("statusUrl");
+      expect(yield* resolve(undefined, { T3CODE_STATUS_URL: " " })).not.toHaveProperty("statusUrl");
+      const error = yield* resolve("https://user:secret@example.com", {}).pipe(Effect.flip);
+      expect(String(error)).not.toContain("secret");
+
+      // `t3 doctor`, `t3 uninstall` and the like publish nothing, so they must still run.
+      const other = yield* resolveCliAuthConfig(
+        { baseDir: Option.some(baseDir) },
+        Option.none(),
+      ).pipe(
+        Effect.provide(
+          Layer.merge(
+            NetService.layer,
+            ConfigProvider.layer(
+              ConfigProvider.fromEnv({ env: { T3CODE_STATUS_URL: "sandboxes.example.com/12" } }),
+            ),
+          ),
+        ),
+      );
+      expect(other).not.toHaveProperty("statusUrl");
+    }),
+  );
 
   it.effect("binds, selects a port for and announces 127.0.0.1 when the host is localhost", () =>
     Effect.gen(function* () {

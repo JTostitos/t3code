@@ -958,6 +958,12 @@ describe("ssh tunnel scripts", () => {
           assert.equal(tunnels, 2);
           assert.isTrue(remoteRunning);
           assert.equal(first.httpBaseUrl, second.httpBaseUrl);
+
+          const stopsBefore = stops;
+          yield* manager.disconnectEnvironment(target, { tunnelOnly: true });
+          assert.equal(stops, stopsBefore, "closing only the tunnel contacted the host");
+          yield* manager.ensureEnvironment(target);
+          assert.equal(tunnels, 3);
         }).pipe(
           Effect.ensuring(Deferred.succeed(finishShutdown, undefined)),
           Effect.provide(layer),

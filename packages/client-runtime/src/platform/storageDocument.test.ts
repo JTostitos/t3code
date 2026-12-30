@@ -31,6 +31,8 @@ import {
   setConnectionEnabledInCatalog,
   setConnectionPinnedInCatalog,
   setLastConnectedRouteInCatalog,
+  setStatusUrlInCatalog,
+  statusUrlsFromCatalog,
 } from "./storageDocument.ts";
 
 const decodeConnectionCatalogDocument = Schema.decodeUnknownEffect(ConnectionCatalogDocument);
@@ -456,5 +458,27 @@ describe("ConnectionCatalogDocument", () => {
         ENVIRONMENT_ID,
       ),
     ).toBeUndefined();
+  });
+
+  it("keeps a status URL through route changes and drops it with the environment", () => {
+    const relayOnly = registerConnectionInCatalog(
+      EMPTY_CONNECTION_CATALOG_DOCUMENT,
+      new RelayConnectionRegistration({ target: RELAY_TARGET }),
+    );
+    const url = "https://status.example.test/environment-1";
+    const saved = setStatusUrlInCatalog(relayOnly, ENVIRONMENT_ID, url);
+    expect(statusUrlsFromCatalog(saved)).toEqual(new Map([[ENVIRONMENT_ID, url]]));
+
+    // An unchanged document is not written again, so servers without a status URL cost nothing.
+    expect(setStatusUrlInCatalog(saved, ENVIRONMENT_ID, url)).toBe(saved);
+    expect(setStatusUrlInCatalog(relayOnly, ENVIRONMENT_ID, null)).toBe(relayOnly);
+    expect(removeConnectionFromCatalog(relayOnly, ENVIRONMENT_ID)).not.toHaveProperty("statusUrls");
+
+    const rerouted = setRoutesInCatalog(saved, ENVIRONMENT_ID, [BEARER_TARGET]);
+    expect(statusUrlsFromCatalog(rerouted).get(ENVIRONMENT_ID)).toBe(url);
+    for (const options of [{}, { connectOnly: true }]) {
+      const removed = removeConnectionFromCatalog(saved, ENVIRONMENT_ID, options);
+      expect(statusUrlsFromCatalog(removed).size).toBe(0);
+    }
   });
 });

@@ -132,6 +132,12 @@ export const usageLimitsShowUsedAtom = Atom.make((get): boolean | null => {
   return preferences.value.usageLimitsShowUsed === true;
 });
 
+/** `false` until preferences load. */
+export const forgetRetiredEnvironmentsAtom = Atom.make((get): boolean => {
+  const preferences = get(mobilePreferencesAtom);
+  return AsyncResult.isSuccess(preferences) && preferences.value.forgetRetiredEnvironments === true;
+}).pipe(Atom.keepAlive);
+
 export function resizeImageAttachmentsFromPreferences(
   preferences: MobilePreferences.Preferences | undefined,
 ): boolean {

@@ -9,6 +9,8 @@ import * as Base64 from "effect/encoding/Base64";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { readBounded } from "./readBounded.ts";
+
 export const PROJECT_FAVICON_THUMBNAIL_SIZE = 96;
 export const PROJECT_FAVICON_MAX_DATA_URL_LENGTH = 32 * 1024;
 const PROJECT_FAVICON_MAX_SOURCE_BYTES = 4 * 1024 * 1024;
@@ -46,40 +48,6 @@ export interface ProjectFaviconStorage {
   readonly list: () => Promise<ReadonlyArray<unknown>>;
   readonly put: (key: string, entry: ProjectFaviconEntry) => Promise<void>;
   readonly remove: (key: string, entry: ProjectFaviconEntry) => Promise<void>;
-}
-
-async function readBounded(response: Response, maxBytes: number) {
-  const declared = Number(response.headers.get("content-length"));
-  if (declared > maxBytes) {
-    await response.body?.cancel().catch(() => {});
-    return null;
-  }
-  if (!response.body) {
-    const bytes = new Uint8Array<ArrayBuffer>(await response.arrayBuffer());
-    if (bytes.byteLength > maxBytes) return null;
-    return bytes;
-  }
-  const reader = response.body.getReader();
-  const chunks: Array<Uint8Array> = [];
-  let total = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > maxBytes) return null;
-      chunks.push(value);
-    }
-  } finally {
-    reader.cancel().catch(() => {});
-  }
-  const bytes = new Uint8Array<ArrayBuffer>(new ArrayBuffer(total));
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return bytes;
 }
 
 /**

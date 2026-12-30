@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import {
   DndContext,
   type DragEndEvent,
@@ -36,10 +37,13 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import { environmentStatusUrlText } from "@t3tools/client-runtime/environment-page";
 import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
 import { requestConfirmDialog } from "~/confirmDialog";
+import { isDesktopLocalConnectionTarget } from "~/connection/desktopLocal";
+import { useClientSettings } from "~/hooks/useSettings";
 import { environmentCatalog } from "~/connection/catalog";
 import { pairRouteDirectly } from "~/connection/onboarding";
 import { cn } from "~/lib/utils";
@@ -78,6 +82,11 @@ export function EnvironmentRoutesList({
   const removeRoute = useAtomCommand(environmentCatalog.removeRoute, "Remove route");
   const pairDirectly = useAtomCommand(pairRouteDirectly, "Pair directly");
   const [pairingRouteId, setPairingRouteId] = useState<string | null>(null);
+  const statusUrl = environmentStatusUrlText(
+    useAtomValue(environmentCatalog.statusHostAtom(environment.environmentId)),
+    useClientSettings((settings) => settings.forgetRetiredEnvironments),
+    messages,
+  );
   // A code is minted over the live session, on a host that can bind it to this device.
   const canMintDirectPairing =
     signsInThroughConnect(
@@ -170,6 +179,17 @@ ${{ address }}`,
           <T>Add route</T>
         </Button>
       </div>
+      {isDesktopLocalConnectionTarget(environment.entry.target) ? null : (
+        <div className="pt-2 text-2xs text-muted-foreground">
+          <p className="flex items-baseline gap-1.5">
+            <span className="shrink-0 text-xs font-medium text-foreground">
+              <T>Status URL</T>
+            </span>
+            <span className="truncate">{statusUrl.value}</span>
+          </p>
+          <p>{statusUrl.explanation}</p>
+        </div>
+      )}
     </div>
   );
 }

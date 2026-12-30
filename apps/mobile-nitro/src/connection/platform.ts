@@ -30,6 +30,7 @@ import { appAtomRegistry } from "../state/registry.ts";
 import { resolveNitroApplicationActiveWakeup } from "./appStateWakeups.ts";
 import * as EnvironmentCache from "./cache.ts";
 import * as EnvironmentOwnedData from "./environmentOwnedData.ts";
+import { retiredEnvironments } from "./retiredEnvironments.ts";
 
 const unsupported = (feature: string) =>
   new ConnectionBlockedError({
@@ -175,6 +176,7 @@ const layerCapabilities = Layer.succeedContext(
       ClientCapabilities.PrimaryEnvironmentAuth.of({ bearerToken: Effect.succeedNone }),
     ),
     Context.add(ClientCapabilities.AnalyticsDevice, { id: Effect.succeedNone }),
+    Context.add(ClientCapabilities.RetiredEnvironments, retiredEnvironments),
     Context.add(
       ClientCapabilities.RelayDeviceIdentity,
       ClientCapabilities.RelayDeviceIdentity.of({ deviceId: Effect.succeedNone }),

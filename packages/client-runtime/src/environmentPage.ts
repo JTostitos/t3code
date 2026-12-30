@@ -401,3 +401,31 @@ export function groupEnvironments<Item>(
   for (const item of items) (isPinned(item) ? pinned : others).push(item);
   return { pinned, others };
 }
+
+/** Where an environment says it is retired, and what this device does with that. */
+export function environmentStatusUrlText(
+  statusHost: string | null,
+  forgetRetired: boolean,
+  resolve: M = mSource,
+): { readonly value: string; readonly explanation: string } {
+  if (statusHost === null) {
+    return {
+      value: resolve(msg({ context: "status URL" })`None`),
+      explanation: resolve(
+        msg("This server hasn't given a status URL, so the environment stays until you remove it."),
+      ),
+    };
+  }
+  return {
+    value: statusHost,
+    explanation: resolve(
+      forgetRetired
+        ? msg(
+            "If this device can't reach the environment, it checks this address and removes the environment once it is reported retired.",
+          )
+        : msg(
+            "Not used while Forget retired environments is off, so the environment stays until you remove it.",
+          ),
+    ),
+  };
+}

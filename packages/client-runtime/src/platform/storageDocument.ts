@@ -25,6 +25,12 @@ export const StoredLastConnectedRoute = Schema.Struct({
 });
 export type StoredLastConnectedRoute = typeof StoredLastConnectedRoute.Type;
 
+export const StoredStatusUrl = Schema.Struct({
+  environmentId: EnvironmentId,
+  url: Schema.String,
+});
+export type StoredStatusUrl = typeof StoredStatusUrl.Type;
+
 export const ConnectionCatalogDocument = Schema.Struct({
   schemaVersion: Schema.Literal(1),
   targets: Schema.Array(PersistedConnectionTarget),
@@ -46,6 +52,8 @@ export const ConnectionCatalogDocument = Schema.Struct({
     Schema.withDecodingDefaultKey(Effect.succeed([])),
   ),
   lastConnectedRoutes: Schema.optionalKey(Schema.Array(StoredLastConnectedRoute)),
+  // Where each environment said to ask whether it is retired once it cannot be reached.
+  statusUrls: Schema.optionalKey(Schema.Array(StoredStatusUrl)),
 });
 export type ConnectionCatalogDocument = typeof ConnectionCatalogDocument.Type;
 
@@ -208,8 +216,9 @@ export function removeConnectionFromCatalog(
     const kept = routesWithoutConnect(catalogRoutes(document, environmentId), (connectionId) =>
       document.profiles.find((profile) => profile.connectionId === connectionId),
     );
-    const next = setRoutesInCatalog(document, environmentId, kept);
-    if (kept.length > 0) return next;
+    const routed = setRoutesInCatalog(document, environmentId, kept);
+    if (kept.length > 0) return routed;
+    const next = setStatusUrlInCatalog(routed, environmentId, null);
     const switchedOn = setConnectionEnabledInCatalog(next, environmentId, true);
     return {
       // Added again it is a new machine, neither switched off nor pinned.
@@ -220,7 +229,11 @@ export function removeConnectionFromCatalog(
       ],
     };
   }
-  const next = setRoutesInCatalog(document, environmentId, []);
+  const next = setStatusUrlInCatalog(
+    setRoutesInCatalog(document, environmentId, []),
+    environmentId,
+    null,
+  );
   return {
     ...next,
     removedEnvironmentIds: [
@@ -329,6 +342,36 @@ export function setLastConnectedRouteInCatalog(
     lastConnectedRoutes: replaceCatalogValue(existing, (value) => value.environmentId, {
       environmentId,
       routeId,
+    }),
+  };
+}
+
+export function statusUrlsFromCatalog(
+  document: ConnectionCatalogDocument,
+): ReadonlyMap<EnvironmentId, string> {
+  return new Map((document.statusUrls ?? []).map((entry) => [entry.environmentId, entry.url]));
+}
+
+export function setStatusUrlInCatalog(
+  document: ConnectionCatalogDocument,
+  environmentId: EnvironmentId,
+  url: string | null,
+): ConnectionCatalogDocument {
+  const existing = document.statusUrls ?? [];
+  const current = existing.find((entry) => entry.environmentId === environmentId)?.url ?? null;
+  if (current === url) return document;
+  if (url === null) {
+    return {
+      ...document,
+      statusUrls: removeCatalogValue(existing, (value) => value.environmentId, environmentId),
+    };
+  }
+  if (catalogRoutes(document, environmentId).length === 0) return document;
+  return {
+    ...document,
+    statusUrls: replaceCatalogValue(existing, (value) => value.environmentId, {
+      environmentId,
+      url,
     }),
   };
 }

@@ -26,6 +26,7 @@ import { mobileApplicationActiveWakeup } from "./app-state-wakeups";
 import { appState } from "./background-activity";
 import * as EnvironmentOwnedDataCleanup from "./environment-owned-data-cleanup";
 import { createMobileNetworkState } from "./network-state";
+import { retiredEnvironments } from "./retiredEnvironments";
 import * as ConnectionStorage from "./storage";
 
 const mobileNetworkState = createMobileNetworkState({
@@ -145,6 +146,7 @@ const layerCapabilities = Layer.effectContext(
           metadata: authClientMetadata(Constants.expoConfig?.version),
         }),
       ),
+      Context.add(ClientCapabilities.RetiredEnvironments, retiredEnvironments),
       Context.add(
         ClientCapabilities.SshEnvironmentGateway,
         ClientCapabilities.SshEnvironmentGateway.of({

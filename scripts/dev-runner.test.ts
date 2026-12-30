@@ -147,11 +147,16 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
       }),
     );
 
-    it.effect("drops an inherited T3CODE_HOST and T3CODE_LAN from a parent T3 server", () =>
+    it.effect("drops the bind settings and status URL inherited from a parent T3 server", () =>
       Effect.gen(function* () {
         const env = yield* createDevRunnerEnv({
           mode: "dev",
-          baseEnv: { T3CODE_PORT: "3773", T3CODE_HOST: "0.0.0.0", T3CODE_LAN: "true" },
+          baseEnv: {
+            T3CODE_PORT: "3773",
+            T3CODE_HOST: "0.0.0.0",
+            T3CODE_LAN: "true",
+            T3CODE_STATUS_URL: "https://status.example.com/parent",
+          },
           serverOffset: 0,
           webOffset: 0,
           t3Home: undefined,
@@ -166,6 +171,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
         assert.equal(env.T3CODE_PORT, "13773");
         assert.equal(env.T3CODE_HOST, undefined);
         assert.equal(env.T3CODE_LAN, undefined);
+        assert.equal(env.T3CODE_STATUS_URL, undefined);
       }),
     );
   });

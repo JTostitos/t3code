@@ -333,6 +333,8 @@ const Preferences = Schema.Struct({
   notificationsOnlyWhenNeeded: Schema.Boolean,
   /** Whether haptic ticks play while assistant replies stream in. */
   streamingHapticsEnabled: Schema.Boolean,
+  /** Remove an unreachable environment once it reports that it is retired. */
+  forgetRetiredEnvironments: Schema.Boolean,
   /** Scale attached images down to 2000px on the longest edge. */
   resizeImageAttachments: Schema.Boolean,
   /** Open a thread at its last user message instead of its end. */
@@ -403,6 +405,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   liveActivitiesEnabled: true,
   notificationsOnlyWhenNeeded: false,
   streamingHapticsEnabled: false,
+  forgetRetiredEnvironments: false,
   resizeImageAttachments: true,
   openThreadsAtLastUserMessage: false,
   usageLimitsShowUsed: false,
@@ -679,6 +682,10 @@ export function decodePreferences(raw: string | undefined): Preferences {
     notificationsOnlyWhenNeeded: boolOr(
       record.notificationsOnlyWhenNeeded,
       DEFAULT_PREFERENCES.notificationsOnlyWhenNeeded,
+    ),
+    forgetRetiredEnvironments: boolOr(
+      record.forgetRetiredEnvironments,
+      DEFAULT_PREFERENCES.forgetRetiredEnvironments,
     ),
     streamingHapticsEnabled: boolOr(
       record.streamingHapticsEnabled,

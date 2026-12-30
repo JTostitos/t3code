@@ -10,6 +10,7 @@ import {
 import * as OtelEnvironment from "@t3tools/shared/otelEnvironment";
 import { parsePersistedServerObservabilitySettings } from "@t3tools/shared/serverSettings";
 import { DesktopBackendBootstrap } from "@t3tools/contracts/desktopBootstrap";
+import { EnvironmentStatusUrl } from "@t3tools/contracts/environment";
 import * as Config from "effect/Config";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -142,7 +143,13 @@ const EnvServerConfig = Config.all({
     Config.map(Option.getOrUndefined),
   ),
   lan: Config.Boolean("T3CODE_LAN").pipe(Config.option, Config.map(Option.getOrUndefined)),
+  statusUrl: Config.String("T3CODE_STATUS_URL").pipe(
+    Config.option,
+    Config.map(Option.filter((url) => url.trim() !== "")),
+  ),
 });
+
+const decodeStatusUrl = Schema.decodeUnknownEffect(EnvironmentStatusUrl);
 
 const DevAuthTokenConfig = Config.Redacted("T3CODE_DEV_AUTH_TOKEN").pipe(
   Config.map((token) => Redacted.make(Redacted.value(token).trim())),
@@ -178,6 +185,7 @@ export interface CliServerFlags {
   readonly tailscaleServeEnabled: Option.Option<boolean>;
   readonly tailscaleServePort: Option.Option<number>;
   readonly lan: Option.Option<boolean>;
+  readonly statusUrl: Option.Option<string>;
 }
 
 export interface CliAuthLocationFlags {
@@ -227,6 +235,8 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     readonly forceAutoBootstrapProjectFromCwd?: boolean;
     readonly rejectRunningServer?: boolean;
     readonly prepareDirectories?: boolean;
+    /** False for commands that only read the config, so a bad status URL cannot stop them. */
+    readonly publishesStatusUrl?: boolean;
     readonly selectAutomaticPort?: (
       preferred: number,
       host: string | undefined,
@@ -252,6 +262,7 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     tailscaleServeEnabled: flags.tailscaleServeEnabled ?? Option.none(),
     tailscaleServePort: flags.tailscaleServePort ?? Option.none(),
     lan: flags.lan ?? Option.none(),
+    statusUrl: flags.statusUrl ?? Option.none(),
   } satisfies CliServerFlags;
   const bootstrapFd = Option.getOrUndefined(normalizedFlags.bootstrapFd) ?? env.bootstrapFd;
   const bootstrapEnvelope =
@@ -405,6 +416,23 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
       return normalizeHostname(host) === "localhost" ? "127.0.0.1" : host;
     }),
   );
+  const statusUrl = yield* resolveOptionPrecedence(normalizedFlags.statusUrl, env.statusUrl).pipe(
+    Option.filter(() => options?.publishesStatusUrl !== false),
+    Option.match({
+      onNone: () => Effect.undefined,
+      onSome: (url) =>
+        decodeStatusUrl(url).pipe(
+          Effect.mapError(
+            () =>
+              new CliError.UserError({
+                cause: "invalid status URL",
+                userMessage:
+                  "The status URL (--status-url or T3CODE_STATUS_URL) must be a valid http or https URL without a username or password.",
+              }),
+          ),
+        ),
+    }),
+  );
   // Private networks only, so clients learn a LAN address and prefer it over
   // T3 Connect. `t3 service install` writes T3CODE_LAN=false for a new
   // service; one installed before T3CODE_LAN existed keeps listening.
@@ -525,6 +553,7 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     logWebSocketEvents,
     tailscaleServeEnabled,
     tailscaleServePort,
+    ...(statusUrl === undefined ? {} : { statusUrl }),
   };
 
   return config;
@@ -550,9 +579,10 @@ export const resolveCliAuthConfig = (
       tailscaleServeEnabled: Option.none(),
       tailscaleServePort: Option.none(),
       lan: Option.none(),
+      statusUrl: Option.none(),
     },
     cliLogLevel,
-    options,
+    { ...options, publishesStatusUrl: false },
   );
   // Keeps --json and --token-only quiet when resolving logs, for example when it sweeps
   // abandoned attachment uploads.

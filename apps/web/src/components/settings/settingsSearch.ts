@@ -1812,6 +1812,12 @@ const SETTINGS_ROWS = [
     ],
   },
   {
+    id: "forget-retired-environments",
+    title: msg("Forget retired environments"),
+    to: "/settings/connections",
+    searchTerms: [msg("status url unreachable deleted sandbox remove automatically")],
+  },
+  {
     id: "secret-providers",
     title: msg("Secret providers"),
     to: "/settings/secrets",

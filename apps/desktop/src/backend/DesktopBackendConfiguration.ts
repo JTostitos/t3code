@@ -90,6 +90,8 @@ const DESKTOP_BACKEND_ENV_NAMES = [
   "T3CODE_DESKTOP_HTTPS_ENDPOINTS",
   "T3CODE_TAILSCALE_SERVE",
   "T3CODE_TAILSCALE_SERVE_PORT",
+  // An app started from another T3 server's shell inherits the URL that answers for that server.
+  "T3CODE_STATUS_URL",
 ] as const;
 
 // Windows forwards these variables into WSL only through WSLENV.

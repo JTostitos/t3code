@@ -46,6 +46,18 @@ consume the runtime. Keeping retry and session ownership here prevents competing
   linked again is saved again. The catalog remembers a dropped environment only so that sign-out
   clears its data like that of the listed ones.
 
+## Forgetting retired environments
+
+- A server can name a status URL that outlives it. The
+  [watcher](../../packages/client-runtime/src/connection/retirement.ts) asks it only while the
+  client setting is on and the environment is unreachable. Only a matching `retired: true` removes
+  the environment; every failure to get an answer keeps it.
+- The watcher runs beside the supervisors, not in one. Removal closes the environment's supervisor
+  scope, so a supervisor that removed its own environment would interrupt the removal halfway.
+- Clients save the URL only from the configuration of a session they signed in to. The public
+  descriptor carries it too, but anything that answers at a reused address can serve one, and could
+  then name a URL that deletes the user's drafts.
+
 ## HTTP authorization vs. socket lifetime
 
 RPC sockets authenticate at upgrade, while HTTP requests pull current credentials from the
